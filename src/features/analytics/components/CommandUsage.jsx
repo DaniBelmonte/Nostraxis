@@ -4,17 +4,18 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { PROVIDER_NAMES } from '../../../shared/components/AgentIcon';
 import { ChartTooltip } from '../../../shared/components/Observability';
 import { compact } from '../../../shared/lib/metrics';
+import { neutral, providerColors, series } from '../../../shared/lib/theme';
 
-const PROVIDER_COLORS = { claude: '#69b5ed', codex: '#70c5ac', copilot: '#a69be8', hermes: '#f2c86b', unknown: '#90a9bd' };
+const PROVIDER_COLORS = providerColors;
 const CATEGORIES = [
-  ['file system', 'File system', '#4aa3e8'],
-  ['search', 'Search', '#a69be8'],
-  ['edit', 'Edit', '#5cc2a0'],
-  ['process', 'Process', '#ddb879'],
-  ['git', 'Git', '#df929c'],
-  ['navigation', 'Navigation', '#7fc4f0'],
-  ['environment', 'Environment', '#9fb6c9'],
-  ['other', 'Other', '#6e8496'],
+  ['file system', 'File system', series.blue],
+  ['search', 'Search', series.orange],
+  ['edit', 'Edit', series.aqua],
+  ['process', 'Process', series.yellow],
+  ['git', 'Git', series.magenta],
+  ['navigation', 'Navigation', series.violet],
+  ['environment', 'Environment', neutral.soft],
+  ['other', 'Other', neutral.strong],
 ];
 const TOP_ROWS = 8;
 

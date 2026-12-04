@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowsClockwise, ArrowsOut, Brain, CaretDown, CaretRight, ChartLine, Check, Code, Copy,
+  ArrowsOut, Brain, CaretDown, CaretRight, ChartLine, Check, Code, Copy,
   Database, DownloadSimple, FileCode, FileText, Pause, Play, TerminalWindow,
   Warning, X,
 } from '@phosphor-icons/react';
@@ -12,14 +12,14 @@ import { Conversation, CommandChart } from '../../../shared/components/Observabi
 import { FilterBar } from '../../../shared/components/FilterBar';
 import { SessionCard } from '../../../shared/components/SessionCard';
 import { api } from '../../../shared/api/client';
+import { ink, line, series } from '../../../shared/lib/theme';
 
-export function SessionsPane({ runs, sources, externalSessionCount, selected, onSelect, onNewSession, onSync, sessionsWidth, onResizeStart, onResizeKeyDown }) {
+export function SessionsPane({ runs, sources, externalSessionCount, selected, onSelect, sessionsWidth, onResizeStart, onResizeKeyDown }) {
   const [scope, setScope] = useState('all');
   const [groupMode, setGroupMode] = useState('project');
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState({ project: 'All', provider: 'All', model: 'All', workload: 'All', state: 'All', origin: 'All', age: 'Any', cost: 'Any', cache: 'Any' });
   const [openGroups, setOpenGroups] = useState({ live: true, attention: true, completed: true });
-  const [syncing, setSyncing] = useState(false);
   const [dates, setDates] = useState({ from: '', to: '' });
   const isHermesSelected = filters.provider === 'hermes';
   useEffect(() => {
@@ -73,7 +73,6 @@ export function SessionsPane({ runs, sources, externalSessionCount, selected, on
         && (filters.cache === 'Any' || (filters.cache === '< 40%' ? metric.cacheHit != null && metric.cacheHit < .4 : metric.cacheHit != null && metric.cacheHit > .6));
     }) })).filter((group) => group.sessions.length), [groups, query, filters, dates]);
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
-  const sync = async () => { setSyncing(true); try { await onSync(); } finally { setSyncing(false); } };
   const availableSources = sources.filter((source) => source.available);
   const availableProviders = [...new Set(availableSources.map((source) => source.provider))];
   const [moreOpen, setMoreOpen] = useState(false);
@@ -100,8 +99,8 @@ export function SessionsPane({ runs, sources, externalSessionCount, selected, on
 
   return <aside className="sessions-pane">
     <PaneResizeHandle className="sessions-resize-handle" label="Resize sessions panel" direction={1} min={240} max={560} width={sessionsWidth} onResizeStart={onResizeStart} onResizeKeyDown={onResizeKeyDown} />
-    <div className="sessions-heading"><h1>Sessions</h1><div className="sessions-heading-actions"><button className="icon-button" onClick={sync} disabled={syncing} aria-label="Sync external sessions" title="Sync external sessions"><ArrowsClockwise className={syncing ? 'spinning' : ''} /></button><button className="secondary-button" onClick={onNewSession}>+ New session</button></div></div>
-    <div className="session-tabs" role="tablist">{tabs.map(([id, label, count]) => <button key={id} className={scope === id ? 'active' : ''} onClick={() => setScope(id)}>{label} <span>{count}</span></button>)}</div>
+    <div className="sessions-heading"><h1>Sessions</h1><span className="sessions-total">{runs.length}</span></div>
+    <div className="session-tabs" role="tablist" aria-label="Session scope">{tabs.map(([id, label, count]) => <button key={id} role="tab" aria-selected={scope === id} className={scope === id ? 'active' : ''} onClick={() => setScope(id)}>{label} <span>{count}</span></button>)}</div>
     <div className="session-source-strip"><span><i className={availableSources.length ? 'online' : ''} />{externalSessionCount} external</span><small>{availableSources.length ? `${availableProviders.join(' · ')} live` : 'No local sources detected'}</small></div>
     <div className="sessions-controls">
       <FilterBar
@@ -120,7 +119,7 @@ export function SessionsPane({ runs, sources, externalSessionCount, selected, on
       </div>
     </div>
     <div className="session-list">{!runs.length && <div className="sessions-empty"><Database /><strong>No sessions</strong><span>Sync Codex, Claude, Copilot or Hermes, or start a session here.</span></div>}{visibleGroups.map((group) => <section key={group.id} className="session-group">
-      <button className="group-heading" onClick={() => setOpenGroups((current) => ({ ...current, [group.id]: current[group.id] === false }))}><span>{group.label} ({group.sessions.length})</span>{openGroups[group.id] !== false ? <CaretDown /> : <CaretRight />}</button>
+      <button className="group-heading" aria-expanded={openGroups[group.id] !== false} onClick={() => setOpenGroups((current) => ({ ...current, [group.id]: current[group.id] === false }))}>{openGroups[group.id] !== false ? <CaretDown /> : <CaretRight />}<span>{group.label}</span><small>{group.sessions.length}</small></button>
       {openGroups[group.id] !== false && group.sessions.map((session) => <SessionCard key={session.id} session={session} selected={selected === session.id} onSelect={onSelect} />)}
     </section>)}</div>
   </aside>;
@@ -179,20 +178,20 @@ function TraceChart({ mode, detail }) {
   const spansDays = visiblePoints.length > 1 && visiblePoints.at(-1).at - visiblePoints[0].at >= 86_400_000;
   const xDomain = visiblePoints.length === 1 ? [visiblePoints[0].at - 30_000, visiblePoints[0].at + 30_000] : ['dataMin', 'dataMax'];
   const seriesName = mode === 'cost' ? 'Cumulative cost' : 'Cumulative credits';
-  const seriesColor = mode === 'tokens' ? '#79bfee' : mode === 'cost' ? '#70c5ac' : '#ffbc42';
+  const seriesColor = mode === 'tokens' ? series.blue : mode === 'cost' ? series.aqua : series.yellow;
   return <section className="trace-chart-panel" aria-label={`${label} over time`}>
-    <div className="chart-topbar"><div className="chart-legend">{mode === 'tokens' ? <><span><i style={{ background: '#70c5ac' }} />Context</span><span><i style={{ background: '#79bfee' }} />Input</span><span><i style={{ background: '#b680ff' }} />Output</span></> : <span><i style={{ background: seriesColor }} />{seriesName}</span>}<small>{isZeroFallback ? (mode === 'cost' && points.length ? 'Usage reported but not priced · set prices in Settings' : 'No provider usage reported · showing zero') : `${visiblePoints.length} measurements`}</small></div><ChartInspector point={inspectedPoint} mode={mode} /></div>
+    <div className="chart-topbar"><div className="chart-legend">{mode === 'tokens' ? <><span><i style={{ background: series.aqua }} />Context</span><span><i style={{ background: series.blue }} />Input</span><span><i style={{ background: series.orange }} />Output</span></> : <span><i style={{ background: seriesColor }} />{seriesName}</span>}<small>{isZeroFallback ? (mode === 'cost' && points.length ? 'Usage reported but not priced · set prices in Settings' : 'No provider usage reported · showing zero') : `${visiblePoints.length} measurements`}</small></div><ChartInspector point={inspectedPoint} mode={mode} /></div>
     <div className="chart-wrap">
     <ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartPoints} margin={{ top: 12, right: 18, left: 4, bottom: 6 }} onMouseMove={(state) => setActivePoint(state?.activePayload?.[0]?.payload || null)} onMouseLeave={() => setActivePoint(null)}>
-      <defs><linearGradient id="trace-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={mode === 'tokens' ? '#79bfee' : seriesColor} stopOpacity={.45} /><stop offset="100%" stopColor={mode === 'tokens' ? '#79bfee' : seriesColor} stopOpacity={0} /></linearGradient></defs>
-      <CartesianGrid stroke="#233747" vertical strokeDasharray="0" />
-      <XAxis type="number" scale="time" domain={xDomain} dataKey="at" stroke="#7590a5" tickLine={false} axisLine={{ stroke: '#314657' }} tick={{ fontSize: 10, fontFamily: 'JetBrains Mono' }} tickCount={6} minTickGap={32} tickFormatter={(value) => new Date(value).toLocaleString([], spansDays ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })} />
-      <YAxis yAxisId="left" width={54} domain={paddedChartDomain(chartPoints.flatMap((point) => mode === 'tokens' ? [point.contextTokens, point.input, point.output] : [point[mode]]).map((value) => Number.isFinite(value) ? value : 0))} stroke="#7590a5" tickLine={false} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={mode === 'cost' ? money : mode === 'credits' ? credits : compact} />
-      <Tooltip content={<CompactChartTooltip mode={mode} />} cursor={{ stroke: '#557589', strokeDasharray: '3 3' }} offset={10} isAnimationActive={false} wrapperStyle={{ pointerEvents: 'none', zIndex: 4 }} />
+      <defs><linearGradient id="trace-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={mode === 'tokens' ? series.blue : seriesColor} stopOpacity={.45} /><stop offset="100%" stopColor={mode === 'tokens' ? series.blue : seriesColor} stopOpacity={0} /></linearGradient></defs>
+      <CartesianGrid stroke={line.grid} vertical strokeDasharray="0" />
+      <XAxis type="number" scale="time" domain={xDomain} dataKey="at" stroke={ink.faint} tickLine={false} axisLine={{ stroke: line.axis }} tick={{ fontSize: 10, fontFamily: 'JetBrains Mono' }} tickCount={6} minTickGap={32} tickFormatter={(value) => new Date(value).toLocaleString([], spansDays ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })} />
+      <YAxis yAxisId="left" width={54} domain={paddedChartDomain(chartPoints.flatMap((point) => mode === 'tokens' ? [point.contextTokens, point.input, point.output] : [point[mode]]).map((value) => Number.isFinite(value) ? value : 0))} stroke={ink.faint} tickLine={false} axisLine={false} tick={{ fontSize: 10 }} tickFormatter={mode === 'cost' ? money : mode === 'credits' ? credits : compact} />
+      <Tooltip content={<CompactChartTooltip mode={mode} />} cursor={{ stroke: ink.faint, strokeDasharray: '3 3' }} offset={10} isAnimationActive={false} wrapperStyle={{ pointerEvents: 'none', zIndex: 4 }} />
       {mode === 'tokens'
-        ? <><Area yAxisId="left" name="Input" type="stepAfter" dataKey="input" stroke="#79bfee" strokeWidth={2} fill="url(#trace-chart-fill)" dot={visiblePoints.length <= 2} isAnimationActive={false} connectNulls />
-            <Line yAxisId="left" name="Context" type="stepAfter" dataKey="contextTokens" stroke="#70c5ac" strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
-            <Line yAxisId="left" name="Output" type="stepAfter" dataKey="output" stroke="#b680ff" strokeWidth={2} dot={visiblePoints.length <= 2} isAnimationActive={false} connectNulls /></>
+        ? <><Area yAxisId="left" name="Input" type="stepAfter" dataKey="input" stroke={series.blue} strokeWidth={2} fill="url(#trace-chart-fill)" dot={visiblePoints.length <= 2} isAnimationActive={false} connectNulls />
+            <Line yAxisId="left" name="Context" type="stepAfter" dataKey="contextTokens" stroke={series.aqua} strokeWidth={1.5} dot={false} isAnimationActive={false} connectNulls />
+            <Line yAxisId="left" name="Output" type="stepAfter" dataKey="output" stroke={series.orange} strokeWidth={2} dot={visiblePoints.length <= 2} isAnimationActive={false} connectNulls /></>
         : <Area yAxisId="left" name={seriesName} type="stepAfter" dataKey={mode} stroke={seriesColor} strokeWidth={2} fill="url(#trace-chart-fill)" dot={visiblePoints.length <= 2} isAnimationActive={false} connectNulls />}
     </ComposedChart></ResponsiveContainer>
     </div>
@@ -292,11 +291,11 @@ export function MainTrace({ detail, hasRuns, paused, onPause, onCompare, onRawEv
     </header>
     <section className="trace-summary">
       <div className="trace-summary-copy"><h2>{paused ? 'Visual stream paused' : eventText(lastEvent) || run.prompt} <span>· {duration(metrics.durationMs)}</span></h2></div>
-      <div className="metric-switch"><button className={metric === 'tokens' ? 'active' : ''} onClick={() => setMetric('tokens')}>Tokens</button><button className={metric === 'cost' ? 'active' : ''} onClick={() => setMetric('cost')}>Cost</button>{Number.isFinite(metrics.credits) && <button className={metric === 'credits' ? 'active' : ''} onClick={() => setMetric('credits')}>Credits</button>}</div>
+      <div className="metric-switch" role="group" aria-label="Chart metric"><button aria-pressed={metric === 'tokens'} className={metric === 'tokens' ? 'active' : ''} onClick={() => setMetric('tokens')}>Tokens</button><button aria-pressed={metric === 'cost'} className={metric === 'cost' ? 'active' : ''} onClick={() => setMetric('cost')}>Cost</button>{Number.isFinite(metrics.credits) && <button aria-pressed={metric === 'credits'} className={metric === 'credits' ? 'active' : ''} onClick={() => setMetric('credits')}>Credits</button>}</div>
       <div className="inline-metrics">{Number.isFinite(metrics.total) ? <><span><i className="dot blue" />Cumulative input<strong>{compact(metrics.input)}</strong></span><span><i className="dot purple" />Cumulative output<strong>{compact(metrics.output)}</strong></span></> : <><span><i className="dot blue" />Context in use<strong>{compact(metrics.contextTokens)}</strong></span><span><i className="dot purple" />Session total<strong>Not reported</strong></span></>}<span><i className="dot green" />{Number.isFinite(metrics.credits) ? metrics.creditUnit || 'Provider credits' : 'Cumulative cost'}<strong>{Number.isFinite(metrics.credits) ? `${credits(metrics.credits)}${Number.isFinite(metrics.cost) ? ` · ${money(metrics.cost)}` : ''}` : money(metrics.cost)}</strong></span></div>
     </section>
     <TraceChart mode={metric} detail={detail} />
-    <div className="detail-body"><div className="detail-tabs">{[['timeline','Timeline'],['conversation','Conversation'],['commands','Commands'],['warnings',`Warnings (${detail.warnings?.length || 0})`]].map(([id,label])=><button key={id} className={view===id?'active':''} onClick={()=>setView(id)}>{label}</button>)}</div>{view==='timeline' && <EventStream events={events} paused={paused} onRawEvent={onRawEvent} runId={run.id} />}{view==='conversation' && <Conversation detail={detail} />}{view==='commands' && <CommandChart commands={detail.commands} />}{view==='warnings' && <div className="warning-list"><p>Heuristic rules for observed paths and commands. They do not prove data leakage.</p>{detail.warnings?.length ? detail.warnings.map((w,i)=><button key={i} onClick={()=>onRawEvent(events.find(e=>e.id===w.eventId))}><Warning /><span>{w.message}<code>{w.target}</code></span></button>) : <p>No matches with sensitivity rules were detected.</p>}</div>}</div>
+    <div className="detail-body"><div className="detail-tabs" role="tablist" aria-label="Session detail">{[['timeline','Timeline'],['conversation','Conversation'],['commands','Commands'],['warnings',`Warnings (${detail.warnings?.length || 0})`]].map(([id,label])=><button key={id} role="tab" aria-selected={view===id} className={view===id?'active':''} onClick={()=>setView(id)}>{label}</button>)}</div>{view==='timeline' && <EventStream events={events} paused={paused} onRawEvent={onRawEvent} runId={run.id} />}{view==='conversation' && <Conversation detail={detail} />}{view==='commands' && <CommandChart commands={detail.commands} />}{view==='warnings' && <div className="warning-list"><p>Heuristic rules for observed paths and commands. They do not prove data leakage.</p>{detail.warnings?.length ? detail.warnings.map((w,i)=><button key={i} onClick={()=>onRawEvent(events.find(e=>e.id===w.eventId))}><Warning /><span>{w.message}<code>{w.target}</code></span></button>) : <p>No matches with sensitivity rules were detected.</p>}</div>}</div>
   </main>;
 }
 
@@ -374,7 +373,7 @@ export function ContextPane({ detail, tab, onTab, contextWidth, onResizeStart, o
   const tabs = [['knowledge', 'Context'], ['metrics', 'Metrics'], ['tools', 'Tools']];
   return <aside className="context-pane">
     {resizeHandle}
-    <div className="context-tabs">{tabs.map(([id, label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => onTab(id)}>{label}</button>)}</div>
+    <div className="context-tabs" role="tablist" aria-label="Session inspector">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => onTab(id)}>{label}</button>)}</div>
     {tab === 'knowledge' && <div className="context-scroll">
       <section className="context-section"><h3>Session summary</h3><dl className="session-facts">
         <dt>Name</dt><dd>{run.name}</dd><dt>Provider</dt><dd><code>{run.provider}</code></dd><dt>Project</dt><dd><a>{run.repositoryName || '—'}</a></dd>
